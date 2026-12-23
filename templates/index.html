@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Emergency Dispatch AI</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+    <div class="app-shell">
+        <aside class="sidebar">
+            <div class="sidebar-brand"><span class="pulse-dot"></span><h2>Control Panel</h2></div>
+
+            <section class="control-group">
+                <h3>🎛️ Urgency Weights</h3>
+                <label>Medical Severity: <span id="val_sev">0.40</span></label>
+                <input type="range" id="w_sev" min="0.10" max="0.70" step="0.05" value="0.40" />
+                <label>Casualty Scale: <span id="val_cas">0.25</span></label>
+                <input type="range" id="w_cas" min="0.05" max="0.50" step="0.05" value="0.25" />
+                <label>Hazard Level: <span id="val_haz">0.20</span></label>
+                <input type="range" id="w_haz" min="0.05" max="0.50" step="0.05" value="0.20" />
+                <label>Wait Escalation: <span id="val_wait">0.15</span></label>
+                <input type="range" id="w_wait" min="0.05" max="0.40" step="0.05" value="0.15" />
+            </section>
+
+            <hr />
+
+            <section class="control-group">
+                <h3>🌧️ Traffic & Weather</h3>
+                <label>Congestion (1–5): <span id="val_cong">3</span></label>
+                <input type="range" id="congestion" min="1" max="5" step="1" value="3" />
+                <label class="checkbox-row"><input type="checkbox" id="is_rain" /><span>Cyclone / Heavy Rain</span></label>
+            </section>
+
+            <hr />
+
+            <section class="control-group">
+                <h3>🚑 Fleet Control</h3>
+                <select id="fleet_select"></select>
+                <div class="btn-row">
+                    <button id="btn_offline" class="btn btn-danger">Mark OFFLINE</button>
+                    <button id="btn_pin" class="btn btn-warn">Pin / Lock</button>
+                </div>
+                <button id="btn_tick" class="btn btn-primary full-width">⏩ Simulate Next Tick (+5 Mins)</button>
+                <button id="btn_reset" class="btn btn-secondary full-width">🔄 Reset Demo Data</button>
+            </section>
+        </aside>
+
+        <main class="main-content">
+            <header class="hero-banner">
+                <div class="hero-badge">🔴 LIVE DISPATCH COMMAND • IGNITE 2026 (PS5)</div>
+                <h1>🚑 Multi-Incident Emergency Intelligence & Resource Allocation</h1>
+                <p>Hybrid AI/ML (TF-IDF • Isolation Forest • Random Forest • Speech NLP) &nbsp;|&nbsp; SciPy Constrained Solver</p>
+            </header>
+
+            <section class="kpi-grid">
+                <div class="kpi-card"><span class="kpi-label">RandomForest ETA MAE</span><strong class="kpi-value" id="kpi_mae">±0.0m</strong><span class="kpi-delta">Trained on 200 Trips</span></div>
+                <div class="kpi-card"><span class="kpi-label">Critical Avg ETA (Ours vs Base)</span><strong class="kpi-value" id="kpi_eta">0.0 m</strong><span class="kpi-delta" id="kpi_eta_base">Baseline: 0.0 m</span></div>
+                <div class="kpi-card"><span class="kpi-label">Casualties Covered</span><strong class="kpi-value" id="kpi_cov">0 / 0</strong><span class="kpi-delta" id="kpi_cov_base">Baseline: 0</span></div>
+                <div class="kpi-card"><span class="kpi-label">Hard Constraint Violations</span><strong class="kpi-value kpi-good">0 Violations</strong><span class="kpi-delta" id="kpi_viol_base">Baseline: 0</span></div>
+            </section>
+
+            <nav class="tab-bar">
+                <button class="tab-btn active" data-tab="tab-control">📋 Control Room & Map</button>
+                <button class="tab-btn" data-tab="tab-intake">🎙️ 108 Voice & Call Intake</button>
+                <button class="tab-btn" data-tab="tab-verify">📞 AI Call Verification Log</button>
+                <button class="tab-btn" data-tab="tab-fleet">🚑 Fleet & Hospitals</button>
+            </nav>
+
+            <div id="toast" class="toast hidden"></div>
+
+            <!-- TAB 1: CONTROL ROOM & MAP -->
+            <section id="tab-control" class="tab-panel active">
+                <div id="standby_banner" class="info-banner">🟢 Control Room Standby — Submit a 108 call in Tab 2; AI will auto-verify and send it here for manual acceptance!</div>
+                <div class="viz-grid">
+                    <div class="panel-card"><h3>📊 Incident Urgency Ranking (0–10)</h3><canvas id="urgencyChart"></canvas></div>
+                    <div class="panel-card"><h3>🗺️ Live Crisis Map (Visakhapatnam)</h3><div id="crisisMap"></div></div>
+                </div>
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <h3>⚡ Optimized Dispatch Plan & Domino-Effect Diff</h3>
+                        <button id="btn_approve" class="btn btn-success">✅ Accept All</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table id="planTable">
+                            <thead><tr><th>Incident</th><th>Type</th><th>Location</th><th>Urgency</th><th>Needed</th><th>Covered</th><th>Unserved</th><th>Units</th><th>ETA (m)</th><th>Status</th><th>Domino Alert</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="panel-card">
+                    <h3>🧑‍✈️ Human-in-the-Loop Dispatch Approval (Per-Incident Action)</h3>
+                    <div id="explainList"><p class="muted-text">No active allocations yet.</p></div>
+                </div>
+            </section>
+
+            <!-- TAB 2: LIVE 108 VOICE & CALL INTAKE -->
+            <section id="tab-intake" class="tab-panel">
+                <div class="panel-card">
+                    <h3>🎙️ Speak or Type 108 Emergency Call</h3>
+                    <label class="field-label">Caller Phone Number</label>
+                    <input type="tel" id="caller_phone" placeholder="98765-43210" style="margin-bottom: 14px;" />
+
+                    <label class="field-label">Tap Mic & Speak Emergency (Auto-processes when you stop)</label>
+                    <div class="mic-bar" id="btn_mic" title="Click to start voice dictation">
+                        <span class="mic-icon">🎙️</span>
+                        <span id="mic_status" class="muted-text" style="flex:1;">Tap to speak emergency...</span>
+                        <span id="mic_timer" class="mic-timer">00:00</span>
+                    </div>
+
+                    <label class="field-label" style="margin-top: 14px;">Emergency Call Details</label>
+                    <textarea id="call_text" rows="3" placeholder="e.g., Old man got heart attack at MVP Colony..."></textarea>
+                    <button id="btn_submit_call" class="btn btn-primary" style="margin-top: 12px;">📞 Submit 108 Call</button>
+                </div>
+            </section>
+
+            <!-- TAB 3: AI CALL VERIFICATION (SUSPICIOUS & FLAGGED CALLS) -->
+            <section id="tab-verify" class="tab-panel">
+                <div class="panel-card">
+                    <h3>📞 AI Call Verification (Suspicious & Flagged Calls Held Here)</h3>
+                    <p class="muted-text" style="margin-bottom: 12px;">Valid calls go straight to the Control Room. Duplicates and anomalous calls are held here for human review.</p>
+                    <div class="table-wrap">
+                        <table id="reportsTable">
+                            <thead><tr><th>ID</th><th>Time</th><th>Caller Phone</th><th>Location</th><th>Type</th><th>Casualties</th><th>Description</th><th>AI Decision</th><th>AI Reason</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+
+                    <div class="review-box">
+                        <label class="field-label">Review Flagged Call</label>
+                        <select id="flagged_select"></select>
+                        <div class="btn-row">
+                            <button id="btn_override" class="btn btn-success">✅ Human Override: Send to Control Room</button>
+                            <button id="btn_discard" class="btn btn-danger">🚫 Confirm Fake Call & Discard</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 4: FLEET & HOSPITALS -->
+            <section id="tab-fleet" class="tab-panel">
+                <div class="viz-grid">
+                    <div class="panel-card">
+                        <h3>🚑 Ambulance Fleet</h3>
+                        <div class="table-wrap">
+                            <table id="ambTable">
+                                <thead><tr><th>ID</th><th>Base</th><th>Tier</th><th>Cap</th><th>Status</th><th>Pinned</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="panel-card">
+                        <h3>🏥 Hospitals</h3>
+                        <div class="table-wrap">
+                            <table id="hospTable">
+                                <thead><tr><th>ID</th><th>Hospital</th><th>Location</th><th>Beds</th><th>Trauma</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+    <script src="/static/app.js"></script>
+</body>
+</html>
